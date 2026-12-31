@@ -27,9 +27,10 @@
     },
     "friendRequests": {
       "$targetUid": {
+        ".read": "auth != null && auth.uid === $targetUid",
         "$senderUid": {
           ".read": "auth != null && (auth.uid === $targetUid || auth.uid === $senderUid)",
-          ".write": "auth != null && ((auth.uid === $senderUid && $senderUid !== $targetUid && (!data.exists() || data.child('status').val() === 'rejected' || data.child('status').val() === 'pending') && newData.child('status').val() === 'pending' && newData.child('fromUid').val() === auth.uid) || (auth.uid === $targetUid && data.child('status').val() === 'pending' && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')))",
+          ".write": "auth != null && ((auth.uid === $senderUid && $senderUid !== $targetUid && (!data.exists() || data.child('status').val() === 'rejected' || data.child('status').val() === 'pending') && newData.child('status').val() === 'pending' && newData.child('fromUid').val() === auth.uid) || (auth.uid === $targetUid && data.child('status').val() === 'pending' && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')) || (auth.uid === $senderUid && data.child('status').val() === 'pending' && newData.child('status').val() === 'accepted' && root.child('friendRequests/' + auth.uid + '/' + $targetUid + '/status').val() === 'pending'))",
           ".validate": "newData.hasChildren(['fromUid', 'fromHandle', 'fromName', 'status', 'updatedAt']) && newData.child('fromUid').val() === $senderUid && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')"
         }
       }
@@ -39,7 +40,7 @@
         ".read": "auth != null && auth.uid === $senderUid",
         "$targetUid": {
           ".read": "auth != null && (auth.uid === $senderUid || auth.uid === $targetUid)",
-          ".write": "auth != null && ((auth.uid === $senderUid && $senderUid !== $targetUid && (!data.exists() || data.child('status').val() === 'rejected' || data.child('status').val() === 'pending') && newData.child('status').val() === 'pending' && newData.child('toUid').val() === $targetUid) || (auth.uid === $targetUid && data.child('status').val() === 'pending' && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')))",
+          ".write": "auth != null && ((auth.uid === $senderUid && $senderUid !== $targetUid && (!data.exists() || data.child('status').val() === 'rejected' || data.child('status').val() === 'pending') && newData.child('status').val() === 'pending' && newData.child('toUid').val() === $targetUid) || (auth.uid === $targetUid && data.child('status').val() === 'pending' && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')) || (auth.uid === $senderUid && data.child('status').val() === 'pending' && newData.child('status').val() === 'accepted' && root.child('friendRequests/' + auth.uid + '/' + $targetUid + '/status').val() === 'pending'))",
           ".validate": "newData.hasChildren(['toUid', 'toHandle', 'toName', 'status', 'updatedAt']) && newData.child('toUid').val() === $targetUid && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')"
         }
       }

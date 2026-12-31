@@ -126,6 +126,8 @@ window.currentScreen = currentScreen;
 let userChatsRef = null;
 let receivedReqRef = null;
 let sentReqRef = null;
+let boundHomeUid = null;
+let signupInProgress = false;
 let messageRoomQuery = null;
 let typingRoomRef = null;
 
@@ -328,6 +330,7 @@ function detachHomeListeners() {
     if (userChatsRef) { userChatsRef.off(); userChatsRef = null; }
     if (receivedReqRef) { receivedReqRef.off(); receivedReqRef = null; }
     if (sentReqRef) { sentReqRef.off(); sentReqRef = null; }
+    boundHomeUid = null;
     userChatsCache = {};
     receivedReqCache = {};
     sentReqCache = {};
@@ -659,14 +662,17 @@ signupForm.addEventListener('submit', async event => {
     const btn = document.getElementById('signup-submit-btn');
     btn.disabled = true; btn.textContent = 'Creating account…';
     setEntryStatus('signup-status', '');
+    signupInProgress = true;
     try {
         justAuthenticated = true;
         const cred = await auth.createUserWithEmailAndPassword(handleToEmail(handle), password);
         const profile = await claimProfileAtomically(cred.user, displayName, handle);
         myUserId = cred.user.uid;
         myProfile = profile;
+        justAuthenticated = false;
         document.getElementById('signup-password').value = '';
         bindHomeListeners();
+        renderHomeProfileHeader();
         setScreen('home', true);
         showRoomNotice('अकाउंट बन गया!');
     } catch (error) {
@@ -682,6 +688,7 @@ signupForm.addEventListener('submit', async event => {
             setEntryStatus('signup-status', friendlyAuthError(error));
         }
     } finally {
+        signupInProgress = false;
         btn.disabled = false; btn.textContent = 'Create Account';
     }
 });
@@ -763,6 +770,7 @@ auth.onAuthStateChanged(async user => {
         return;
     }
     myUserId = user.uid;
+    if (signupInProgress) return;
     try {
         const snap = await db.ref('users/' + user.uid).once('value');
         if (!snap.exists()) {
@@ -1033,15 +1041,33 @@ document.getElementById('chat-back-btn').addEventListener('click', () => {
     try { history.pushState({ cmScreen: 'home' }, '', location.href); } catch (_) {}
 });
 
+function showHomeListenerError(hostId, label, error) {
+    console.error('[Home Listener Error] ' + label + ':', error);
+    const host = document.getElementById(hostId);
+    if (host) {
+        host.textContent = '';
+        const box = document.createElement('div');
+        box.className = 'home-empty';
+        box.textContent = label + ' लोड नहीं हो सकी: ' + friendlyAuthError(error);
+        host.appendChild(box);
+    }
+    showRoomNotice(label + ' लोड त्रुटि');
+}
+
 function bindHomeListeners() {
-    detachHomeListeners();
     if (!myUserId) return;
+    if (boundHomeUid === myUserId && userChatsRef && receivedReqRef && sentReqRef) return;
+    detachHomeListeners();
+    boundHomeUid = myUserId;
 
     userChatsRef = db.ref('userChats/' + myUserId);
     userChatsRef.on('value', snap => {
         userChatsCache = snap.val() || {};
         renderChatsList();
         if (lastSearchTarget) renderSearchResult(lastSearchTarget);
+    }, error => {
+        userChatsCache = {};
+        showHomeListenerError('home-chats-list', 'Chats', error);
     });
 
     receivedReqRef = db.ref('friendRequests/' + myUserId);
@@ -1049,6 +1075,9 @@ function bindHomeListeners() {
         receivedReqCache = snap.val() || {};
         renderRequestsLists();
         if (lastSearchTarget) renderSearchResult(lastSearchTarget);
+    }, error => {
+        receivedReqCache = {};
+        showHomeListenerError('received-requests-list', 'Received Requests', error);
     });
 
     sentReqRef = db.ref('sentRequests/' + myUserId);
@@ -1056,6 +1085,9 @@ function bindHomeListeners() {
         sentReqCache = snap.val() || {};
         renderRequestsLists();
         if (lastSearchTarget) renderSearchResult(lastSearchTarget);
+    }, error => {
+        sentReqCache = {};
+        showHomeListenerError('sent-requests-list', 'Sent Requests', error);
     });
 }
 
@@ -1373,34 +1405,47 @@ async function acceptFriendRequest(senderUid, reqData, button) {
         const now = firebase.database.ServerValue.TIMESTAMP;
         const senderName = reqData.fromName || reqData.fromHandle || 'User';
         const senderHandle = reqData.fromHandle || 'user';
+        const chatAlreadyExists = !!userChatsCache[chatId];
+        const hasReversePending = !!(sentReqCache[senderUid] && sentReqCache[senderUid].status === 'pending');
 
         const updates = {};
-        // Atomic 5-path update matching database.rules.json
-        updates['chats/' + chatId + '/members/' + myUserId] = true;
-        updates['chats/' + chatId + '/members/' + senderUid] = true;
-        updates['chats/' + chatId + '/meta/createdAt'] = now;
+        if (!chatAlreadyExists) {
+            // Atomic 5-path update matching database.rules.json
+            updates['chats/' + chatId + '/members/' + myUserId] = true;
+            updates['chats/' + chatId + '/members/' + senderUid] = true;
+            updates['chats/' + chatId + '/meta/createdAt'] = now;
 
-        updates['userChats/' + myUserId + '/' + chatId] = {
-            peerUid: senderUid,
-            peerHandle: senderHandle,
-            peerName: senderName,
-            lastMessage: '',
-            lastTimestamp: now,
-            updatedAt: now
-        };
-        updates['userChats/' + senderUid + '/' + chatId] = {
-            peerUid: myUserId,
-            peerHandle: myProfile.handle,
-            peerName: myProfile.displayName,
-            lastMessage: '',
-            lastTimestamp: now,
-            updatedAt: now
-        };
+            updates['userChats/' + myUserId + '/' + chatId] = {
+                peerUid: senderUid,
+                peerHandle: senderHandle,
+                peerName: senderName,
+                lastMessage: '',
+                lastTimestamp: now,
+                updatedAt: now
+            };
+            updates['userChats/' + senderUid + '/' + chatId] = {
+                peerUid: myUserId,
+                peerHandle: myProfile.handle,
+                peerName: myProfile.displayName,
+                lastMessage: '',
+                lastTimestamp: now,
+                updatedAt: now
+            };
+        }
 
+        // Primary incoming request pair
         updates['friendRequests/' + myUserId + '/' + senderUid + '/status'] = 'accepted';
         updates['friendRequests/' + myUserId + '/' + senderUid + '/updatedAt'] = now;
         updates['sentRequests/' + senderUid + '/' + myUserId + '/status'] = 'accepted';
         updates['sentRequests/' + senderUid + '/' + myUserId + '/updatedAt'] = now;
+
+        // If mutual pending exists, also resolve the reverse pair in the same atomic update
+        if (hasReversePending) {
+            updates['friendRequests/' + senderUid + '/' + myUserId + '/status'] = 'accepted';
+            updates['friendRequests/' + senderUid + '/' + myUserId + '/updatedAt'] = now;
+            updates['sentRequests/' + myUserId + '/' + senderUid + '/status'] = 'accepted';
+            updates['sentRequests/' + myUserId + '/' + senderUid + '/updatedAt'] = now;
+        }
 
         await db.ref().update(updates);
         showRoomNotice('Request स्वीकार कर ली गई');
