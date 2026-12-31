@@ -1,0 +1,82 @@
+{
+  "rules": {
+    "usernames": {
+      "$handle": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.val() === auth.uid",
+        ".validate": "newData.isString() && $handle.matches(/^[a-z0-9._]{3,24}$/)"
+      }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['displayName', 'handle', 'createdAt']) && newData.child('displayName').isString() && newData.child('displayName').val().length >= 1 && newData.child('displayName').val().length <= 32 && newData.child('handle').isString() && newData.child('handle').val().matches(/^[a-z0-9._]{3,24}$/)"
+      }
+    },
+    "stats": {
+      "totalUsers": {
+        ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+        ".write": "auth != null && !root.child('users/' + auth.uid).exists()",
+        ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+      }
+    },
+    "admins": {
+      ".read": false,
+      ".write": false
+    },
+    "friendRequests": {
+      "$targetUid": {
+        "$senderUid": {
+          ".read": "auth != null && (auth.uid === $targetUid || auth.uid === $senderUid)",
+          ".write": "auth != null && ((auth.uid === $senderUid && $senderUid !== $targetUid && (!data.exists() || data.child('status').val() === 'rejected' || data.child('status').val() === 'pending') && newData.child('status').val() === 'pending' && newData.child('fromUid').val() === auth.uid) || (auth.uid === $targetUid && data.child('status').val() === 'pending' && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')))",
+          ".validate": "newData.hasChildren(['fromUid', 'fromHandle', 'fromName', 'status', 'updatedAt']) && newData.child('fromUid').val() === $senderUid && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')"
+        }
+      }
+    },
+    "sentRequests": {
+      "$senderUid": {
+        ".read": "auth != null && auth.uid === $senderUid",
+        "$targetUid": {
+          ".read": "auth != null && (auth.uid === $senderUid || auth.uid === $targetUid)",
+          ".write": "auth != null && ((auth.uid === $senderUid && $senderUid !== $targetUid && (!data.exists() || data.child('status').val() === 'rejected' || data.child('status').val() === 'pending') && newData.child('status').val() === 'pending' && newData.child('toUid').val() === $targetUid) || (auth.uid === $targetUid && data.child('status').val() === 'pending' && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')))",
+          ".validate": "newData.hasChildren(['toUid', 'toHandle', 'toName', 'status', 'updatedAt']) && newData.child('toUid').val() === $targetUid && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'accepted' || newData.child('status').val() === 'rejected')"
+        }
+      }
+    },
+    "userChats": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$chatId": {
+          ".write": "auth != null && (auth.uid === $uid || root.child('chats/' + $chatId + '/members/' + auth.uid).val() === true || (newData.child('peerUid').val() === auth.uid && root.child('friendRequests/' + auth.uid + '/' + $uid + '/status').val() === 'pending' && ($chatId === auth.uid + '_' + $uid || $chatId === $uid + '_' + auth.uid)))",
+          ".validate": "newData.hasChildren(['peerUid', 'peerHandle', 'peerName', 'updatedAt']) && ($chatId === $uid + '_' + newData.child('peerUid').val() || $chatId === newData.child('peerUid').val() + '_' + $uid)"
+        }
+      }
+    },
+    "chats": {
+      "$chatId": {
+        ".read": "auth != null && data.child('members/' + auth.uid).val() === true",
+        "members": {
+          ".write": "auth != null && !data.exists() && newData.child(auth.uid).val() === true && (($chatId.beginsWith(auth.uid + '_') && newData.child($chatId.replace(auth.uid + '_', '')).val() === true && root.child('friendRequests/' + auth.uid + '/' + $chatId.replace(auth.uid + '_', '') + '/status').val() === 'pending') || ($chatId.endsWith('_' + auth.uid) && newData.child($chatId.replace('_' + auth.uid, '')).val() === true && root.child('friendRequests/' + auth.uid + '/' + $chatId.replace('_' + auth.uid, '') + '/status').val() === 'pending'))",
+          "$memberUid": {
+            ".validate": "newData.val() === true && ($memberUid === auth.uid || $chatId === auth.uid + '_' + $memberUid || $chatId === $memberUid + '_' + auth.uid)"
+          }
+        },
+        "meta": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('members/' + auth.uid).val() === true"
+        },
+        "messages": {
+          ".write": "auth != null && root.child('chats/' + $chatId + '/members/' + auth.uid).val() === true",
+          "$msgId": {
+            ".validate": "!newData.exists() || data.exists() || (newData.child('senderId').val() === auth.uid && newData.hasChildren(['senderId', 'timestamp']))"
+          }
+        },
+        "typing_status": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('chats/' + $chatId + '/members/' + auth.uid).val() === true"
+          }
+        }
+      }
+    }
+  }
+}

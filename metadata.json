@@ -1,0 +1,5 @@
+{
+  "name": "Personal Doubt System",
+  "description": "Real-time Firebase room chat application with customizable appearance settings and an admin room management panel.",
+  "requestFramePermissions": []
+}

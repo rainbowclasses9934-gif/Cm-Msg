@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
+    <title>Personal Doubt System — 1-to-1 Chat</title>
+    <meta name="description" content="Private 1-to-1 Firebase chat app with Unique User ID login, friend requests, customizable appearance settings, and minimal admin panel.">
+    <meta property="og:title" content="Personal Doubt System">
+    <meta property="og:description" content="Private 1-to-1 Firebase chat app with Unique User ID login, friend requests, customizable appearance settings, and minimal admin panel.">
+
+    <!-- Firebase Libraries -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="admin-panel.css">
+</head>
+<body>
+
+<!-- Message delete choice modal (no password/code required) -->
+<div id="message-delete-choice" class="message-delete-choice" role="dialog" aria-modal="true" aria-labelledby="message-delete-title">
+    <div class="message-delete-card">
+        <h3 id="message-delete-title">Delete messages?</h3>
+        <p id="message-delete-description">Choose where to delete these messages.</p>
+        <button type="button" id="delete-for-me-choice">Delete for me</button>
+        <button type="button" id="delete-for-everyone-choice">Delete for everyone</button>
+        <button type="button" id="cancel-delete-choice">Cancel</button>
+    </div>
+</div>
+
+<!-- Safe In-Page Image Preview Modal (replaces window.open + document.write) -->
+<div id="safe-image-modal" class="safe-image-modal" role="dialog" aria-modal="true" aria-label="Image preview" hidden>
+    <button type="button" id="safe-image-close" class="safe-image-close" aria-label="Close image preview">×</button>
+    <div id="safe-image-stage" class="safe-image-stage"></div>
+</div>
+
+<!-- Reusable glass dialog -->
+<div class="glass-overlay" id="glass-overlay" aria-modal="true" role="dialog">
+  <div class="glass-dialog">
+    <h3 id="glass-title">Notice</h3>
+    <p id="glass-message"></p>
+    <input id="glass-input" type="text" style="display:none" autocomplete="new-password" autocorrect="off" spellcheck="false">
+    <div class="glass-actions" id="glass-actions"></div>
+  </div>
+</div>
+
+<!-- Initial Loading Overlay (while restoring Firebase Auth state) -->
+<div id="auth-boot-screen" class="auth-boot-screen" aria-live="polite">
+    <div class="auth-boot-spinner"></div>
+    <p>लोड हो रहा है…</p>
+</div>
+
+<!-- Entry Screen: Create Account & Login (first-time / signed-out users) -->
+<div id="entry-screen" class="entry-screen" hidden>
+  <div class="entry-shell">
+    <div class="entry-brand">
+      <div class="entry-logo" aria-hidden="true">💬</div>
+      <h1>Personal Doubt System</h1>
+      <p>अपनी Unique User ID और Password के साथ सुरक्षित 1-to-1 चैट</p>
+    </div>
+
+    <div class="entry-tabs" role="tablist" aria-label="Account options">
+      <button type="button" id="entry-tab-login" class="entry-tab is-active" role="tab" aria-selected="true">Login</button>
+      <button type="button" id="entry-tab-signup" class="entry-tab" role="tab" aria-selected="false">Create Account</button>
+    </div>
+
+    <form id="login-form" class="entry-form" autocomplete="on">
+      <label for="login-handle">User ID / Handle</label>
+      <input id="login-handle" type="text" maxlength="25" placeholder="जैसे @rahul_12" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required>
+
+      <label for="login-password">Password</label>
+      <div class="entry-password-wrap">
+        <input id="login-password" type="password" placeholder="अपना Password लिखें" autocomplete="current-password" required>
+        <button type="button" class="entry-eye-btn" data-toggle-pw="login-password" aria-label="Show password">👁</button>
+      </div>
+
+      <button type="submit" id="login-submit-btn" class="entry-primary-btn">Login</button>
+      <div id="login-status" class="entry-status" role="status"></div>
+    </form>
+
+    <form id="signup-form" class="entry-form" autocomplete="off" hidden>
+      <label for="signup-name">Display Name</label>
+      <input id="signup-name" type="text" maxlength="32" placeholder="आपका नाम (जैसे Rahul)" required>
+
+      <label for="signup-handle">Unique User ID / Handle</label>
+      <input id="signup-handle" type="text" maxlength="25" placeholder="जैसे @rahul_12 (a-z, 0-9, _, .)" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      <small class="entry-hint">3 से 24 अक्षर — केवल अंग्रेज़ी छोटे अक्षर, नंबर, underscore (_) या dot (.)</small>
+
+      <label for="signup-password">Password</label>
+      <div class="entry-password-wrap">
+        <input id="signup-password" type="password" minlength="6" placeholder="कम से कम 6 अक्षरों का Password" autocomplete="new-password" required>
+        <button type="button" class="entry-eye-btn" data-toggle-pw="signup-password" aria-label="Show password">👁</button>
+      </div>
+
+      <p class="entry-warning-note">⚠ कृपया अपना User ID और Password सुरक्षित याद रखें। रीइंस्टॉल करने पर यही वापस काम आएगा। पासवर्ड रीसेट ईमेल उपलब्ध नहीं है।</p>
+
+      <button type="submit" id="signup-submit-btn" class="entry-primary-btn">Create Account</button>
+      <div id="signup-status" class="entry-status" role="status"></div>
+    </form>
+
+    <!-- Shown only if Firebase Auth succeeded earlier but profile setup was interrupted -->
+    <form id="complete-profile-form" class="entry-form" autocomplete="off" hidden>
+      <p class="entry-warning-note">आपका अकाउंट लॉगिन हो चुका है, बस अपनी प्रोफ़ाइल जानकारी पूरी करें।</p>
+      <label for="complete-name">Display Name</label>
+      <input id="complete-name" type="text" maxlength="32" placeholder="आपका नाम" required>
+
+      <label for="complete-handle">Unique User ID / Handle</label>
+      <input id="complete-handle" type="text" maxlength="25" placeholder="जैसे @rahul_12" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+
+      <button type="submit" id="complete-submit-btn" class="entry-primary-btn">प्रोफ़ाइल पूरी करें</button>
+      <button type="button" id="complete-logout-btn" class="entry-secondary-btn">Logout</button>
+      <div id="complete-status" class="entry-status" role="status"></div>
+    </form>
+  </div>
+</div>
+
+<!-- Local Badge / Notes / Gesture Lock Layer (shown on subsequent launches while signed in) -->
+<div class="local-layer badge-search-layer" id="local-layer" style="display:none">
+  <div class="badge-search-header">
+    <div class="badge-search-bar">
+      <input id="local-chat-input" class="chat-input badge-search-input" type="text" placeholder="Search Badge" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Search Badge">
+      <button class="local-add-btn badge-search-btn" id="local-send-btn" aria-label="Search Badge" title="Search Badge">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="messages-container local-messages badge-gesture-surface" id="local-messages" aria-label="Gesture area">
+    <div class="badge-empty-state" id="badge-empty-state">No Badge Available</div>
+  </div>
+</div>
+
+<!-- Home Screen Hub (Chats List, Exact User ID Search, Requests, Top Bar with Settings/Logout/Admin) -->
+<div id="home-screen" class="home-screen" hidden>
+  <header class="home-topbar">
+    <div class="home-me">
+      <div id="home-my-avatar" class="home-avatar" aria-hidden="true">Y</div>
+      <div class="home-me-meta">
+        <strong id="home-my-name">User</strong>
+        <span id="home-my-handle">@user</span>
+      </div>
+    </div>
+    <div class="home-topbar-actions">
+      <button type="button" id="home-settings-btn" class="home-icon-btn" aria-label="Settings and appearance" title="Settings & Appearance">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button type="button" id="home-logout-btn" class="home-icon-btn home-logout-btn" aria-label="Logout" title="Logout">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </button>
+      <button type="button" id="home-admin-btn" class="home-icon-btn home-admin-btn" aria-label="Admin panel" title="Admin Panel">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <nav class="home-nav-tabs" role="tablist" aria-label="Home sections">
+    <button type="button" class="home-nav-tab is-active" data-home-tab="chats" role="tab" aria-selected="true">
+      Chats
+    </button>
+    <button type="button" class="home-nav-tab" data-home-tab="search" role="tab" aria-selected="false">
+      Search
+    </button>
+    <button type="button" class="home-nav-tab" data-home-tab="requests" role="tab" aria-selected="false">
+      Requests <span id="home-req-badge" class="home-req-badge" hidden>0</span>
+    </button>
+  </nav>
+
+  <main class="home-body">
+    <!-- Chats List Panel -->
+    <section id="home-panel-chats" class="home-panel is-active" role="tabpanel">
+      <div id="home-chats-list" class="home-list">
+        <div class="home-empty">अभी कोई 1-to-1 चैट नहीं है। Search टैब से किसी को Request भेजें।</div>
+      </div>
+    </section>
+
+    <!-- Exact User ID Search Panel -->
+    <section id="home-panel-search" class="home-panel" role="tabpanel" hidden>
+      <form id="user-search-form" class="home-search-bar" autocomplete="off">
+        <input id="user-search-input" type="text" maxlength="25" placeholder="Exact User ID लिखें (जैसे @rahul_12)" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <button type="submit" id="user-search-btn">Search</button>
+      </form>
+      <div id="user-search-result" class="home-search-result">
+        <div class="home-empty">किसी मित्र को जोड़ने के लिए उनकी सटीक User ID खोजें।</div>
+      </div>
+    </section>
+
+    <!-- Requests Panel (Received & Sent) -->
+    <section id="home-panel-requests" class="home-panel" role="tabpanel" hidden>
+      <h3 class="home-section-title">Received Requests</h3>
+      <div id="received-requests-list" class="home-list">
+        <div class="home-empty">कोई नई Request नहीं है।</div>
+      </div>
+      <h3 class="home-section-title home-section-gap">Sent Requests</h3>
+      <div id="sent-requests-list" class="home-list">
+        <div class="home-empty">आपने अभी कोई Request नहीं भेजी है।</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="layer-notification" id="layer-notification" role="status">Your chat activated</div>
+
+<!-- Main 1-to-1 Firebase Chat Layer (existing theme & components preserved) -->
+<div class="chat-app real-chat-hidden" id="chat-app">
+    <div class="chat-header">
+        <div class="chat-header-left">
+          <button type="button" id="chat-back-btn" class="chat-back-btn" aria-label="Back to chats" title="Back">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <h2 class="profile-heading"><button type="button" id="profile-avatar" class="profile-avatar" aria-label="अपनी DP चुनें">Y</button><span id="profile-name" class="profile-name">Your chat</span></h2>
+        </div>
+        <div class="header-actions">
+        <div class="header-menu-wrap"><button class="header-more-btn" type="button" id="header-more-btn" aria-label="More options" title="More options"><svg width="20" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button><div class="header-menu" id="header-menu"><button type="button" id="header-profile-action">👤 <span>Edit profile &amp; appearance</span></button><button type="button" class="danger" id="header-delete-action">🧹 <span>Clear MSG</span></button></div></div>
+        </div>
+    </div>
+
+    <div class="selection-toolbar" id="selection-toolbar" aria-live="polite">
+        <span id="selection-count">0 selected</span>
+        <button type="button" id="select-all-messages">Select all</button>
+        <button type="button" id="cancel-message-selection">Cancel</button>
+        <button type="button" id="delete-selected-messages" aria-label="Delete selected messages">Delete</button>
+    </div>
+
+    <div class="messages-container" id="messages-container">
+        <div class="typing-indicator" id="typing-indicator" role="status" aria-live="polite">Typing<span class="typing-dots"><i></i><i></i><i></i></span></div>
+    </div>
+    <div class="reply-preview" id="reply-preview"><div class="reply-preview-content" id="reply-preview-content"></div><button type="button" id="cancel-reply" aria-label="Cancel reply">×</button></div>
+    <div class="input-container">
+        <button class="attachment-btn" type="button" id="chat-attach-btn" title="Send photo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </button>
+        <input type="file" id="image-input" accept="image/jpeg,image/png">
+        <textarea id="chat-input" class="chat-input" placeholder="Type a message…" rows="1" autocomplete="new-password" autocorrect="off" autocapitalize="sentences" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true"></textarea>
+        <button class="send-btn" type="button" id="send-message-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+    </div>
+</div>
+
+<!-- Minimal Admin Panel: isolated Firebase Auth session, no hardcoded email/UID/auto-fill, Total Users count only -->
+<div id="admin-panel-overlay" class="admin-panel-overlay" aria-hidden="true">
+  <section class="admin-panel-shell" role="dialog" aria-modal="true" aria-labelledby="admin-panel-title">
+    <header class="admin-panel-header">
+      <div><div class="admin-eyebrow">PERSONAL DOUBT SYSTEM</div><h1 id="admin-panel-title">Admin Panel</h1></div>
+      <button type="button" id="admin-back-btn" class="admin-back-btn">← Back</button>
+    </header>
+    <main id="admin-login-view" class="admin-view">
+      <div class="admin-login-card">
+        <div class="admin-lock-icon">⌑</div>
+        <h2>Admin Login</h2>
+        <p>Sign in with your authorized Firebase admin account.</p>
+        <form id="admin-login-form" autocomplete="off">
+          <label for="admin-email">Email</label>
+          <input id="admin-email" type="email" autocomplete="off" placeholder="Enter admin email" required>
+          <label for="admin-password">Password</label>
+          <input id="admin-password" type="password" autocomplete="current-password" placeholder="Enter password" required>
+          <button id="admin-login-submit" type="submit">Secure Login</button>
+          <div id="admin-login-status" class="admin-status" role="status"></div>
+        </form>
+      </div>
+    </main>
+    <main id="admin-dashboard-view" class="admin-view" hidden>
+      <div class="admin-dashboard-top">
+        <div>
+          <h2>Dashboard</h2>
+          <p>कुल पंजीकृत उपयोगकर्ताओं की संख्या</p>
+        </div>
+        <div class="admin-dashboard-actions">
+          <button type="button" id="admin-refresh-btn" class="admin-secondary-btn">↻ Refresh</button>
+          <button type="button" id="admin-logout-btn" class="admin-secondary-btn">Logout</button>
+        </div>
+      </div>
+      <div class="admin-stats-single">
+        <article class="admin-stat-card admin-stat-hero">
+          <span>Total Users</span>
+          <strong id="admin-total-users">0</strong>
+        </article>
+      </div>
+      <div id="admin-dashboard-status" class="admin-status" role="status"></div>
+    </main>
+  </section>
+</div>
+
+<script src="chat-core.js"></script>
+<script src="appearance-settings.js"></script>
+<script src="admin-panel.js"></script>
+</body>
+</html>
