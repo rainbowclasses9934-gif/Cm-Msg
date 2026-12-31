@@ -1609,7 +1609,7 @@ function runChatEffect(effectName) {
     const overlay = document.createElement('div');
     overlay.className = 'chat-effect-overlay ' + effectName;
     if (effectName === 'party') {
-        const bits = ['🎉', '✨', '⭐', '🎊', '💫', '🟣', '🟡'];
+        const bits = ['😂', '😘', '😄', '😎', '👍', '😎', '🫣'];
         for (let i = 0; i < 22; i++) {
             const bit = document.createElement('span');
             bit.className = 'party-bit';
