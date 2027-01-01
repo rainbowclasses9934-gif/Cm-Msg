@@ -130,7 +130,7 @@
   </div>
 </div>
 
-<!-- Home Screen Hub (Chats List, Exact User ID Search, Requests, Top Bar with Settings/Logout/Admin) -->
+<!-- Home Screen Hub (Rainbow Classes-style Header, Scrollable Area, Floating Bottom Dock, Bottom Sheets) -->
 <div id="home-screen" class="home-screen" hidden>
   <header class="home-topbar">
     <div class="home-me">
@@ -141,51 +141,25 @@
       </div>
     </div>
     <div class="home-topbar-actions">
-      <button type="button" id="home-settings-btn" class="home-icon-btn" aria-label="Settings and appearance" title="Settings & Appearance">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <button type="button" id="home-search-open-btn" class="home-header-icon-btn home-search-trigger" aria-label="Search User ID" title="Search User ID">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
       </button>
-      <button type="button" id="home-logout-btn" class="home-icon-btn home-logout-btn" aria-label="Logout" title="Logout">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      </button>
-      <button type="button" id="home-admin-btn" class="home-icon-btn home-admin-btn" aria-label="Admin panel" title="Admin Panel">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <button type="button" id="home-more-open-btn" class="home-more-dots-btn" aria-label="More options" title="More options" aria-haspopup="dialog" aria-expanded="false" aria-controls="home-more-sheet">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.2" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="18.8" r="1.9"/></svg>
       </button>
     </div>
   </header>
 
-  <nav class="home-nav-tabs" role="tablist" aria-label="Home sections">
-    <button type="button" class="home-nav-tab is-active" data-home-tab="chats" role="tab" aria-selected="true">
-      Chats
-    </button>
-    <button type="button" class="home-nav-tab" data-home-tab="search" role="tab" aria-selected="false">
-      Search
-    </button>
-    <button type="button" class="home-nav-tab" data-home-tab="requests" role="tab" aria-selected="false">
-      Requests <span id="home-req-badge" class="home-req-badge" hidden>0</span>
-    </button>
-  </nav>
-
-  <main class="home-body">
-    <!-- Chats List Panel -->
-    <section id="home-panel-chats" class="home-panel is-active" role="tabpanel">
+  <main class="home-body" id="home-body">
+    <!-- Chats List Panel (Default Active) -->
+    <section id="home-panel-chats" class="home-panel is-active" role="tabpanel" aria-label="Chats">
       <div id="home-chats-list" class="home-list">
-        <div class="home-empty">अभी कोई 1-to-1 चैट नहीं है। Search टैब से किसी को Request भेजें।</div>
-      </div>
-    </section>
-
-    <!-- Exact User ID Search Panel -->
-    <section id="home-panel-search" class="home-panel" role="tabpanel" hidden>
-      <form id="user-search-form" class="home-search-bar" autocomplete="off">
-        <input id="user-search-input" type="text" maxlength="25" placeholder="Exact User ID लिखें (जैसे @rahul_12)" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-        <button type="submit" id="user-search-btn">Search</button>
-      </form>
-      <div id="user-search-result" class="home-search-result">
-        <div class="home-empty">किसी मित्र को जोड़ने के लिए उनकी सटीक User ID खोजें।</div>
+        <div class="home-empty">अभी कोई 1-to-1 चैट नहीं है। ऊपर Search आइकन से किसी को Request भेजें।</div>
       </div>
     </section>
 
     <!-- Requests Panel (Received & Sent) -->
-    <section id="home-panel-requests" class="home-panel" role="tabpanel" hidden>
+    <section id="home-panel-requests" class="home-panel" role="tabpanel" aria-label="Requests" hidden>
       <h3 class="home-section-title">Received Requests</h3>
       <div id="received-requests-list" class="home-list">
         <div class="home-empty">कोई नई Request नहीं है।</div>
@@ -196,6 +170,90 @@
       </div>
     </section>
   </main>
+
+  <!-- Subtle Floating Glass Toast for Private Placeholder -->
+  <div id="private-coming-soon-toast" class="private-toast" role="status" aria-live="polite" hidden>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <span>Private — Coming soon</span>
+  </div>
+
+  <!-- Floating Bottom Dock (Exactly 4 Buttons: Home, Private, Requests, Profile) -->
+  <nav class="home-floating-dock" id="home-floating-dock" aria-label="Primary navigation">
+    <div class="home-dock-indicator" id="home-dock-indicator" aria-hidden="true"></div>
+
+    <button type="button" class="home-dock-btn is-active" id="dock-btn-chats" data-dock-tab="chats" aria-current="page">
+      <span class="home-dock-icon">
+        <img class="dock-icon-img" src="./icons/home.png" alt="" referrerpolicy="no-referrer" loading="eager">
+        <svg class="dock-icon-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.6 12 3l9 7.6"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6"/></svg>
+      </span>
+      <span class="home-dock-label">Home</span>
+    </button>
+
+    <button type="button" class="home-dock-btn" id="dock-btn-private" data-dock-action="private" aria-label="Private — Coming soon">
+      <span class="home-dock-icon">
+        <img class="dock-icon-img" src="./icons/private.png" alt="" referrerpolicy="no-referrer" loading="eager">
+        <svg class="dock-icon-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.2" fill="currentColor" stroke="none"/></svg>
+      </span>
+      <span class="home-dock-label">Private</span>
+    </button>
+
+    <button type="button" class="home-dock-btn" id="dock-btn-requests" data-dock-tab="requests">
+      <span class="home-dock-icon">
+        <img class="dock-icon-img" src="./icons/requests.png" alt="" referrerpolicy="no-referrer" loading="eager">
+        <svg class="dock-icon-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>
+        <span id="home-req-badge" class="home-req-badge home-dock-badge" hidden>0</span>
+      </span>
+      <span class="home-dock-label">Requests</span>
+    </button>
+
+    <button type="button" class="home-dock-btn" id="dock-btn-profile" data-dock-action="profile">
+      <span class="home-dock-icon">
+        <img class="dock-icon-img" src="./icons/profile.png" alt="" referrerpolicy="no-referrer" loading="eager">
+        <svg class="dock-icon-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg>
+      </span>
+      <span class="home-dock-label">Profile</span>
+    </button>
+  </nav>
+
+  <!-- Search Bottom Modal Sheet (preserves exact #user-search-form / #user-search-result IDs) -->
+  <div id="home-search-sheet" class="home-sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="home-search-sheet-title" hidden>
+    <div class="home-sheet-backdrop" data-close-sheet="search"></div>
+    <section class="home-sheet-card home-search-sheet-card">
+      <div class="home-sheet-handle" aria-hidden="true"></div>
+      <div class="home-sheet-head">
+        <h3 id="home-search-sheet-title">Search User ID</h3>
+        <button type="button" id="home-search-close-btn" class="home-sheet-close-btn" aria-label="Close search">×</button>
+      </div>
+      <div class="home-sheet-body">
+        <form id="user-search-form" class="home-search-bar" autocomplete="off">
+          <input id="user-search-input" type="text" maxlength="25" placeholder="Exact User ID लिखें (जैसे @rahul_12)" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+          <button type="submit" id="user-search-btn">Search</button>
+        </form>
+        <div id="user-search-result" class="home-search-result">
+          <div class="home-empty">किसी मित्र को जोड़ने के लिए उनकी सटीक User ID खोजें।</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Three-Dots Actions Bottom Sheet (Admin Panel & Logout) -->
+  <div id="home-more-sheet" class="home-sheet-overlay" role="dialog" aria-modal="true" aria-label="More options" hidden>
+    <div class="home-sheet-backdrop" data-close-sheet="more"></div>
+    <section class="home-sheet-card home-more-sheet-card">
+      <div class="home-sheet-handle" aria-hidden="true"></div>
+      <div class="home-sheet-actions">
+        <button type="button" id="home-sheet-admin-btn" class="home-sheet-action-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Admin Panel</span>
+        </button>
+        <div class="home-sheet-divider" aria-hidden="true"></div>
+        <button type="button" id="home-sheet-logout-btn" class="home-sheet-action-btn is-warning">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Logout</span>
+        </button>
+      </div>
+    </section>
+  </div>
 </div>
 
 <div class="layer-notification" id="layer-notification" role="status">Your chat activated</div>

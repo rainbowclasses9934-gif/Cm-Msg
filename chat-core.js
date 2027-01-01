@@ -364,6 +364,7 @@ function setScreen(screen, push = true) {
         chatApp.classList.remove('real-chat-reveal');
         detachChatRoomListeners();
         renderHomeProfileHeader();
+        if (typeof syncHomeDockIndicator === 'function') syncHomeDockIndicator();
     } else {
         // entry screen
         applyCapturePreference(true);
@@ -520,6 +521,18 @@ window.addEventListener('popstate', () => {
         profileOverlay.classList.remove('open');
         profileOverlay.querySelectorAll('.appearance-section').forEach(x => x.classList.remove('open'));
         history.pushState({ cmUi: 'home', cmScreen: currentScreen }, '', location.href);
+        return;
+    }
+    const homeSearchSheetEl = document.getElementById('home-search-sheet');
+    if (homeSearchSheetEl && !homeSearchSheetEl.hidden) {
+        if (typeof closeHomeSheet === 'function') closeHomeSheet('search');
+        history.pushState({ cmScreen: currentScreen }, '', location.href);
+        return;
+    }
+    const homeMoreSheetEl = document.getElementById('home-more-sheet');
+    if (homeMoreSheetEl && !homeMoreSheetEl.hidden) {
+        if (typeof closeHomeSheet === 'function') closeHomeSheet('more');
+        history.pushState({ cmScreen: currentScreen }, '', location.href);
         return;
     }
     const headerMenu = document.getElementById('header-menu');
@@ -1012,30 +1025,191 @@ window.updateMyFirebaseProfile = async function (updates) {
 };
 window.getMyChatProfile = () => myProfile ? { ...myProfile, uid: myUserId } : null;
 
-// Home tab switching
-function switchHomeTab(tab) {
-    document.querySelectorAll('.home-nav-tab').forEach(btn => {
-        const active = btn.dataset.homeTab === tab;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-selected', String(active));
-    });
-    ['chats', 'search', 'requests'].forEach(name => {
-        const panel = document.getElementById('home-panel-' + name);
-        if (panel) panel.hidden = (name !== tab);
+// Floating Bottom Dock, Gliding Pill, Tab Animations, Sheets & Private Toast
+const HOME_DOCK_INDEX = { chats: 0, private: 1, requests: 2, profile: 3 };
+let currentHomeTab = 'chats';
+let privateToastTimer = null;
+const sheetCloseTimers = { search: null, more: null };
+
+function initDockIconFallbacks() {
+    document.querySelectorAll('.dock-icon-img').forEach(img => {
+        const markLoaded = () => {
+            if (img.naturalWidth > 0) img.classList.add('is-loaded');
+        };
+        const markFailed = () => {
+            img.classList.remove('is-loaded');
+        };
+        img.addEventListener('load', markLoaded);
+        img.addEventListener('error', markFailed);
+        if (img.complete) {
+            if (img.naturalWidth > 0) markLoaded();
+            else markFailed();
+        }
     });
 }
-document.querySelectorAll('.home-nav-tab').forEach(btn => {
-    btn.addEventListener('click', () => switchHomeTab(btn.dataset.homeTab));
+initDockIconFallbacks();
+
+function syncHomeDockIndicator(tabName = currentHomeTab) {
+    const indicator = document.getElementById('home-dock-indicator');
+    if (!indicator) return;
+    const idx = Object.prototype.hasOwnProperty.call(HOME_DOCK_INDEX, tabName) ? HOME_DOCK_INDEX[tabName] : 0;
+    indicator.style.transform = `translate3d(${idx * 100}%, 0, 0)`;
+}
+
+function showPrivateComingSoonToast() {
+    const toast = document.getElementById('private-coming-soon-toast');
+    if (!toast) return;
+    if (privateToastTimer) clearTimeout(privateToastTimer);
+    toast.hidden = false;
+    void toast.offsetWidth;
+    toast.classList.add('is-open');
+    privateToastTimer = setTimeout(() => {
+        toast.classList.remove('is-open');
+        privateToastTimer = setTimeout(() => {
+            toast.hidden = true;
+            privateToastTimer = null;
+        }, 260);
+    }, 2400);
+}
+
+function getHomeSheetEl(kind) {
+    return document.getElementById(kind === 'search' ? 'home-search-sheet' : 'home-more-sheet');
+}
+
+function openHomeSheet(kind) {
+    const other = kind === 'search' ? 'more' : 'search';
+    closeHomeSheet(other);
+    const sheet = getHomeSheetEl(kind);
+    if (!sheet) return;
+    if (sheetCloseTimers[kind]) {
+        clearTimeout(sheetCloseTimers[kind]);
+        sheetCloseTimers[kind] = null;
+    }
+    sheet.hidden = false;
+    void sheet.offsetWidth;
+    sheet.classList.add('is-open');
+    if (kind === 'more') {
+        const trigger = document.getElementById('home-more-open-btn');
+        if (trigger) trigger.setAttribute('aria-expanded', 'true');
+    }
+    try { history.pushState({ cmUi: 'home-' + kind, cmScreen: currentScreen || 'home' }, '', location.href); } catch (_) {}
+    if (kind === 'search') {
+        setTimeout(() => {
+            const input = document.getElementById('user-search-input');
+            if (input && !sheet.hidden) input.focus();
+        }, 180);
+    }
+}
+
+function closeHomeSheet(kind) {
+    const sheet = getHomeSheetEl(kind);
+    if (!sheet || sheet.hidden) return;
+    sheet.classList.remove('is-open');
+    if (kind === 'more') {
+        const trigger = document.getElementById('home-more-open-btn');
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    }
+    if (sheetCloseTimers[kind]) clearTimeout(sheetCloseTimers[kind]);
+    sheetCloseTimers[kind] = setTimeout(() => {
+        sheet.hidden = true;
+        sheetCloseTimers[kind] = null;
+    }, 260);
+}
+
+function switchHomeTab(tab, options = {}) {
+    if (tab !== 'chats' && tab !== 'requests') return;
+    const prevTab = currentHomeTab;
+    const prevIdx = HOME_DOCK_INDEX[prevTab] ?? 0;
+    const nextIdx = HOME_DOCK_INDEX[tab] ?? 0;
+    const animate = options.animate !== false && prevTab !== tab;
+    currentHomeTab = tab;
+
+    // Close open sheets if navigation switches view (e.g. after accepting request from Search sheet)
+    if (options.keepSheets !== true) {
+        closeHomeSheet('search');
+        closeHomeSheet('more');
+    }
+
+    document.querySelectorAll('.home-dock-btn[data-dock-tab]').forEach(btn => {
+        const active = btn.dataset.dockTab === tab;
+        btn.classList.toggle('is-active', active);
+        if (active) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+    });
+    syncHomeDockIndicator(tab);
+
+    ['chats', 'requests'].forEach(name => {
+        const panel = document.getElementById('home-panel-' + name);
+        if (!panel) return;
+        panel.classList.remove('anim-from-right', 'anim-from-left');
+        const isTarget = name === tab;
+        panel.hidden = !isTarget;
+        panel.classList.toggle('is-active', isTarget);
+        if (isTarget && animate) {
+            void panel.offsetWidth;
+            panel.classList.add(nextIdx >= prevIdx ? 'anim-from-right' : 'anim-from-left');
+        }
+    });
+
+    const homeBody = document.getElementById('home-body');
+    if (homeBody && prevTab !== tab) homeBody.scrollTop = 0;
+}
+
+document.querySelectorAll('.home-dock-btn[data-dock-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchHomeTab(btn.dataset.dockTab));
 });
 
-// Top Bar Buttons
-document.getElementById('home-settings-btn').addEventListener('click', () => {
-    if (typeof window.openPersonalSettings === 'function') window.openPersonalSettings();
+const dockPrivateBtn = document.getElementById('dock-btn-private');
+if (dockPrivateBtn) {
+    dockPrivateBtn.addEventListener('click', () => showPrivateComingSoonToast());
+}
+const dockProfileBtn = document.getElementById('dock-btn-profile');
+if (dockProfileBtn) {
+    dockProfileBtn.addEventListener('click', () => {
+        closeHomeSheet('search');
+        closeHomeSheet('more');
+        if (typeof window.openPersonalSettings === 'function') window.openPersonalSettings();
+    });
+}
+
+// Top Header Buttons & Bottom Sheet Triggers
+const homeSearchOpenBtn = document.getElementById('home-search-open-btn');
+if (homeSearchOpenBtn) {
+    homeSearchOpenBtn.addEventListener('click', () => openHomeSheet('search'));
+}
+const homeSearchCloseBtn = document.getElementById('home-search-close-btn');
+if (homeSearchCloseBtn) {
+    homeSearchCloseBtn.addEventListener('click', () => closeHomeSheet('search'));
+}
+const homeMoreOpenBtn = document.getElementById('home-more-open-btn');
+if (homeMoreOpenBtn) {
+    homeMoreOpenBtn.addEventListener('click', () => openHomeSheet('more'));
+}
+document.querySelectorAll('[data-close-sheet]').forEach(backdrop => {
+    backdrop.addEventListener('click', () => closeHomeSheet(backdrop.dataset.closeSheet));
 });
-document.getElementById('home-logout-btn').addEventListener('click', () => performAppLogout(false));
-document.getElementById('home-admin-btn').addEventListener('click', () => {
-    if (typeof window.openAdminLoginPage === 'function') window.openAdminLoginPage();
+const homeSheetAdminBtn = document.getElementById('home-sheet-admin-btn');
+if (homeSheetAdminBtn) {
+    homeSheetAdminBtn.addEventListener('click', () => {
+        closeHomeSheet('more');
+        if (typeof window.openAdminLoginPage === 'function') window.openAdminLoginPage();
+    });
+}
+const homeSheetLogoutBtn = document.getElementById('home-sheet-logout-btn');
+if (homeSheetLogoutBtn) {
+    homeSheetLogoutBtn.addEventListener('click', () => {
+        closeHomeSheet('more');
+        performAppLogout(false);
+    });
+}
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    closeHomeSheet('search');
+    closeHomeSheet('more');
 });
+window.addEventListener('resize', () => syncHomeDockIndicator());
+syncHomeDockIndicator('chats');
+
 document.getElementById('chat-back-btn').addEventListener('click', () => {
     setScreen('home', false);
     try { history.pushState({ cmScreen: 'home' }, '', location.href); } catch (_) {}
@@ -1102,7 +1276,7 @@ function renderChatsList() {
     if (!entries.length) {
         const empty = document.createElement('div');
         empty.className = 'home-empty';
-        empty.textContent = 'अभी कोई 1-to-1 चैट नहीं है। Search टैब से किसी मित्र को Request भेजें।';
+        empty.textContent = 'अभी कोई 1-to-1 चैट नहीं है। ऊपर Search आइकन से किसी मित्र को Request भेजें।';
         host.appendChild(empty);
         return;
     }

@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -19,6 +20,14 @@ const PUBLIC_FILES = new Set([
   '/admin-panel.js',
 ]);
 
+// Custom Floating Bottom Dock PNG icon slots (optional user-uploaded files).
+const ICON_FILES = new Set([
+  '/icons/home.png',
+  '/icons/private.png',
+  '/icons/requests.png',
+  '/icons/profile.png',
+]);
+
 app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
@@ -35,6 +44,14 @@ app.use((req, res, next) => {
   }
   if (PUBLIC_FILES.has(cleanPath)) {
     return res.sendFile(path.join(__dirname, cleanPath.slice(1)));
+  }
+  if (ICON_FILES.has(cleanPath)) {
+    const iconPath = path.join(__dirname, cleanPath.slice(1));
+    if (fs.existsSync(iconPath)) {
+      res.type('png');
+      return res.sendFile(iconPath);
+    }
+    return res.status(404).end();
   }
   return next();
 });
